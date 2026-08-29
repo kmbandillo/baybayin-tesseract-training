@@ -1,8 +1,8 @@
 # Baybayin Tesseract Training
 
-A minimal handoff repository for **continuing an existing Baybayin Tesseract LSTM model with a new dataset**.
+A handoff repository for **continuing an existing Baybayin Tesseract LSTM model with a new dataset**.
 
-The repository is intentionally kept small. It exposes the model artifacts needed to continue training, while the notebook creates the temporary `.lstmf` files and train/evaluation/test lists during each continuation run.
+The repository contains the baseline model artifacts and the notebook used to continue training. The new dataset is kept separate, while temporary `.lstmf` files, manifests, training outputs, and evaluation results are created in the notebook's working environment.
 
 ## Repository structure
 
@@ -20,85 +20,105 @@ baybayin-tesseract-training/
 │       └── baybayin.traineddata
 │
 └── docs/
-    └── eval_cer_wer_breakdown.log
-    └── eval_file.list
+    ├── eval_cer_wer_breakdown.log
+    ├── eval_file.list
     └── eval_summary.md
 ```
 
-### What is included
+The `docs/` files are existing evaluation/reference artifacts associated with the baseline model. They are not required by the continuation notebook.
 
-| Path | Purpose |
-|---|---|
-| `notebooks/` | Notebook used to continue training the Baybayin model |
-| `models/baseline/baybayin.checkpoint` | Saved training checkpoint used as the starting point for continuation |
-| `models/baseline/baybayin.traineddata` | Corresponding Baybayin traineddata file |
-| `docs/` | Other baseline model evaluation files |
+### Included
 
-### What is intentionally not included
+| Path                                         | Purpose                                                          |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| `notebooks/baybayin-continue-training.ipynb` | Notebook for continuing the Baybayin model with a new dataset    |
+| `models/baseline/baybayin.checkpoint`        | Baseline checkpoint used to resume training                      |
+| `models/baseline/baybayin.traineddata`       | Baseline `traineddata` used during continuation and model export |
+| `docs/`                                      | Existing baseline evaluation/reference files                     |
 
-The repository does **not** expose:
+### Not included
 
-- original training datasets;
-- original `.lstmf` files;
-- original `train.list`, `eval.list`, or `test.list`;
-- original training scripts or study-specific preprocessing artifacts.
+The repository does not contain:
 
-These are not required for the public continuation workflow.
+* the original training dataset;
+* the original `.lstmf` files;
+* the original training manifests;
+* the original training scripts or study-specific preprocessing files.
+
+These are not required for the continuation workflow.
 
 ---
 
-## What this repository is for
+## Model background
 
-The original Baybayin model was initialized from an English Tesseract model and trained for the original project.
+The initial or starter Baybayin `traineddata` was prepared using an existing English Tesseract model as a starting point for the model components required for LSTM training, particularly the `lstm-unicharset` and `lstm-recoder`, together with the `lstm-word-dawg` language-model component.
 
-The saved Baybayin checkpoint is now treated as the **baseline model for future continuation**.
+The resulting model was then trained using a Baybayin dataset containing characters, words, and phrases.
 
-The intended workflow is:
+The saved Baybayin checkpoint is the baseline for this continuation workflow.
+
+---
+
+## Continuation workflow
 
 ```text
-Existing Baybayin checkpoint
+Handoff repository
+    │
+    ├── baseline checkpoint
+    └── baseline traineddata
             │
             ▼
-       New dataset
+     New dataset repository
             │
             ▼
-  Prepare ground-truth data
+   Inspect dataset and annotations
             │
             ▼
-       Generate .lstmf
+      Prepare complete samples
+     (image + .gt.txt + .box)
             │
             ▼
- Generate new train/eval/test lists
+        Generate .lstmf
             │
             ▼
-  Continue from checkpoint
+  Create NEW train/eval/test lists
             │
             ▼
-   Export new .traineddata
+   Continue from baseline checkpoint
             │
             ▼
-        Evaluate
+    Export new .traineddata
+            │
+            ▼
+          Evaluate
+            │
+            ▼
+    Package artifacts as ZIP
 ```
-
-This allows future contributors to add new data without needing access to the original dataset or the original training manifests.
 
 ---
 
 ## Continuation notebook
 
-Use:
+The main notebook is:
 
 ```text
 notebooks/baybayin-continue-training.ipynb
 ```
 
-The notebook is designed for Kaggle, Google Colab, or a local Jupyter environment with the required Tesseract training tools.
+It is designed for Kaggle, Google Colab, or a local Jupyter environment with the required Tesseract training tools.
 
-It handles the continuation workflow from dataset preparation through evaluation.
+### Repository configuration
 
-### 1. Baseline model
+The notebook uses two separate GitHub repositories.
 
-The notebook expects:
+The **handoff repository** contains the baseline model artifacts:
+
+```python
+HANDOFF_REPO_URL = "https://github.com/YOUR_USERNAME/YOUR-BAYBAYIN-TRAINING-REPO.git"
+```
+
+It is expected to contain:
 
 ```text
 models/baseline/
@@ -106,48 +126,102 @@ models/baseline/
 └── baybayin.traineddata
 ```
 
-The checkpoint is supplied to Tesseract with `--continue_from`.
+The **new dataset repository** contains the additional data:
 
-The `.traineddata` file is supplied alongside it for the training process and for exporting the resulting model.
-
-### 2. New dataset
-
-The new dataset is kept **separate from this repository**.
-
-The notebook currently uses this repository as its example dataset:
-
-```text
-https://github.com/kmbandillo/baybayin-ocr-dataset.git
+```python
+DATASET_REPO_URL = "https://github.com/kmbandillo/baybayin-ocr-dataset.git"
 ```
 
-Replace the dataset URL in the notebook when using another dataset.
+Both repositories are cloned into the Kaggle working directory.
 
-The notebook searches the dataset recursively for image/ground-truth pairs such as:
+---
+
+## Baseline model and version
+
+The baseline `traineddata` is inspected in the notebook with `combine_tessdata` to display its packaged components and version.
+
+The current baseline `traineddata` reports:
+
+```text
+4.1.1
+```
+
+and its extracted components include:
+
+```text
+lstm
+lstm-punc-dawg
+lstm-word-dawg
+lstm-unicharset
+lstm-recoder
+version
+```
+
+The continuation workflow is therefore intended for a Tesseract 4.1.1-compatible environment.
+
+---
+
+## New dataset
+
+The new dataset remains separate from this repository.
+
+Before preparing a new dataset, its characteristics can be compared with a known-working dataset, including:
+
+* image format;
+* image dimensions and resolution/DPI;
+* color mode;
+* image quality and readability; and
+* ground-truth text format and encoding.
+
+For datasets that require character or text-region box annotations, `.box` files should be manually checked to ensure that the coordinates are valid and that the boxes accurately enclose the intended characters or text.
+
+**jTessBoxEditor** may be used to create or inspect `.box` annotations. A custom Python-based box viewer may also be used for easier inspection of the image and its box annotations.
+
+For complete Tesseract requirements and specifications, refer to the official [Tesseract Training Documentation](https://tesseract-ocr.github.io/tessdoc/tess5/TrainingTesseract-5.html).
+
+A complete training sample is expected to contain:
 
 ```text
 image.tif
 image.gt.txt
-```
-
-and can use an existing:
-
-```text
 image.box
 ```
 
-when provided.
+The notebook does not automatically generate missing box annotations. Images without a matching `.gt.txt` or `.box` are reported and excluded from further preparation.
 
-### 3. `.lstmf` generation
+---
 
-The notebook prepares the new dataset and generates the `.lstmf` files required by the Tesseract LSTM training process.
+## Dataset preparation
 
-These files are created in the temporary working environment.
+The notebook searches the new dataset recursively for image, ground-truth, and box files.
 
-They do **not** need to be added to this GitHub repository.
+Only complete image/ground-truth/box pairs are copied into the temporary preparation directory.
 
-### 4. New manifests
+The notebook also handles filename collisions when different source directories contain files with the same name.
 
-The notebook automatically creates:
+The prepared samples are then used for `.lstmf` generation.
+
+---
+
+## `.lstmf` generation
+
+The prepared samples are converted into `.lstmf` files for use by `lstmtraining`.
+
+Generation is performed with a progress bar rather than printing every successful file.
+
+A failed sample does not stop the entire generation process. Successful samples continue through the workflow, while failures are recorded in:
+
+```text
+lstmf_generation_failures.txt
+```
+
+The final summary reports the number of successful and failed samples.
+
+---
+
+## Train/evaluation/test split
+
+The notebook creates temporary manifests from the successfully generated `.lstmf` files:
 
 ```text
 new_train.list
@@ -155,143 +229,116 @@ new_eval.list
 new_test.list
 ```
 
-in its temporary working directory.
-
-These lists are generated from the new dataset for that particular continuation run.
-
-They are **not stored in the public repository**.
+These files exist only in the notebook's working environment and are not part of the public repository.
 
 The default split is:
 
 ```text
-90% training
- 5% evaluation
- 5% testing
+90% train
+ 5% eval
+ 5% test
 ```
 
-using a fixed random seed.
+A fixed random seed is used so the same set of generated `.lstmf` files produces the same split when the same seed is used.
 
-### 5. Continue training
+The original training manifests are not required.
 
-The notebook detects the current iteration stored in the baseline checkpoint before the real training run.
+The generated manifests are validated before training to ensure that their referenced `.lstmf` files exist and are non-empty.
 
-It then calculates:
+---
+
+## Continuing training
+
+The baseline checkpoint contains the training state from the previous run, including its current iteration.
+
+The notebook reads the current checkpoint iteration using a temporary training probe.
+
+The continuation target is then calculated as:
 
 ```text
 MAX_ITERATIONS =
     current checkpoint iteration
-    +
-    additional iterations
+    + ADDITIONAL_ITERATIONS
 ```
 
-This is important because `--max_iterations` is an absolute target. A continuation run must use a value greater than the iteration already stored in the checkpoint.
-
-The default additional training amount in the notebook is:
+The default additional training amount is:
 
 ```text
 200,000 iterations
 ```
 
-This can be changed in the configuration section.
+The training command resumes from:
 
-### 6. Export the model
+```text
+models/baseline/baybayin.checkpoint
+```
 
-After training, the notebook exports a new `.traineddata` file from the selected continuation checkpoint.
+using `--continue_from`.
 
-It also keeps the new checkpoint so it can be used as the starting point for another continuation run later.
+Training output is written to:
 
-### 7. Evaluate
+```text
+continued_training/training.log
+```
 
-The notebook creates a held-out test split from the new dataset and evaluates the continued model against it.
-
-The evaluation output is kept in the temporary working directory.
+The notebook displays the latest portion of the training log while the process is running.
 
 ---
 
-## Baseline vs. new data
+## Stopping training early
 
-The important distinction is:
+The notebook includes a manual stopping cell for terminating training before the configured iteration target.
 
-```text
-PUBLIC TRAINING REPOSITORY
+The stopping code is commented out by default to prevent accidental termination.
 
-baseline checkpoint
-baseline traineddata
-notebook
-        │
-        │
-        └───────────────┐
-                        │
-                        ▼
-                 NEW DATASET
-                 supplied separately
-                        │
-                        ▼
-                 new .lstmf files
-                        │
-                        ▼
-                 new manifests
-                        │
-                        ▼
-                 continued model
-```
-
-The original training data and manifests are not part of this workflow.
+Checkpoints already written during the run remain available for selection and export.
 
 ---
 
-## Model iteration and continuation
+## Exporting the continued model
 
-The baseline checkpoint already contains the state of the previous training run.
+After training, the notebook identifies the checkpoints produced by the continuation run.
 
-Therefore, this is **not** a fresh training run:
+The selected checkpoint is converted into a new `.traineddata` model with `lstmtraining --stop_training`.
 
-```text
-English model
-→ train from zero
-```
-
-Instead, it is:
-
-```text
-Baybayin checkpoint
-→ continue training
-```
-
-The notebook takes care of determining a suitable absolute `--max_iterations` from the checkpoint's current iteration.
+The resulting checkpoint and `.traineddata` represent the continued model and can serve as the baseline for a later continuation run.
 
 ---
 
-## What to preserve after a continuation run
+## Evaluation
 
-The notebook creates a handoff directory containing:
+The continued model is evaluated using the held-out test set generated from the new dataset.
 
-```text
-new checkpoint
-new traineddata
-training log
-evaluation log
-```
+The test set remains separate from the training and evaluation splits.
 
-For another future continuation, the newly selected checkpoint and corresponding traineddata can become the next baseline.
-
-Conceptually:
+The evaluation output is saved to:
 
 ```text
-Baseline v1
-   ↓
-New dataset
-   ↓
-Continued model v2
-   ↓
-New dataset
-   ↓
-Continued model v3
-   ↓
-...
+continued_training/new_dataset_test.log
 ```
 
-This allows the model to evolve incrementally.
+---
+
+## Handoff package
+
+After evaluation, the notebook collects:
+
+```text
+selected checkpoint
+exported .traineddata
+training.log
+new_dataset_test.log
+```
+
+into a temporary `handoff/` directory and packages them as:
+
+```text
+baybayin-handoff.zip
+```
+
+The ZIP package can be downloaded from the Kaggle working directory and used to preserve the resulting model version for future continuation work.
+
+For a subsequent continuation cycle, the newly selected checkpoint and corresponding `.traineddata` can replace the previous baseline artifacts.
 
 ---
 
@@ -306,24 +353,34 @@ lstmeval
 combine_tessdata
 ```
 
-If they are not available, the notebook attempts to install the required Tesseract packages on Debian/Ubuntu-based environments.
-
-For environments where automatic installation is unavailable, install the Tesseract training tools before running the notebook.
+The baseline `traineddata` reports Tesseract version **4.1.1**, so a compatible environment is used for the continuation workflow.
 
 ---
 
-## Notes for contributors
+## Summary
 
-Use a new dataset that contains valid image/ground-truth pairs suitable for Tesseract LSTM training.
+The public repository provides the baseline model and the notebook required for continued training:
 
-Before a long training run, make sure:
-
-1. the baseline checkpoint and traineddata are present;
-2. the new dataset contains matching image and `.gt.txt` files;
-3. `.lstmf` generation completes successfully;
-4. the generated manifests contain valid `.lstmf` paths; and
-5. the checkpoint iteration is detected successfully.
-
-Do not overwrite the baseline model until the continued model has been evaluated and selected as the new baseline.
-
-
+```text
+baseline checkpoint
+        +
+baseline traineddata
+        +
+continuation notebook
+        ↓
+new dataset supplied separately
+        ↓
+image + .gt.txt + .box validation
+        ↓
+.lstmf generation
+        ↓
+temporary train/eval/test manifests
+        ↓
+continued training
+        ↓
+new checkpoint + traineddata
+        ↓
+evaluation
+        ↓
+baybayin-handoff.zip
+```
